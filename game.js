@@ -1510,7 +1510,7 @@ function updateTanks(dt) {
           t.vy = 0;
           if (t.falling && drop > 45) {
             t.falling = false;
-            const dmg = Math.round((drop - 45) * 0.28);
+            const dmg = t.noFallDamage ? 0 : Math.round((drop - 45) * 0.28);
             if (dmg > 0) {
               if (drop > 80) {
                 spawnDustBurst(t.x, t.y, 12);
@@ -1520,11 +1520,13 @@ function updateTanks(dt) {
             }
           }
           t.falling = false;
+          t.noFallDamage = false;
         }
       } else {
         t.y = groundY;
         t.vy = 0;
         t.falling = false;
+        t.noFallDamage = false;
       }
     }
 
@@ -2306,6 +2308,12 @@ function explodeAt(x, y, weaponKey, owner, directTank = null) {
       raw = def.damage * 1.15;
     } else if (d < def.blast) {
       raw = def.damage * Math.pow(1 - d / def.blast, 0.7);
+    }
+    if (isNuke && raw > 0) {
+      // A nuke never takes more than 80% of a full health bar: no direct-hit
+      // bonus, and the drop into its own crater does no extra damage.
+      raw = Math.min(raw, t.maxHp * 0.8);
+      t.noFallDamage = true;
     }
     if (raw >= 1) {
       if (t === directTank) {
@@ -3805,8 +3813,8 @@ function resolveSalvo() {
   if (!over) {
     state.turn = state.turn === 'player' ? 'enemy' : 'player';
     state.round += 1;
-    state.wind = Math.round(rand(-9.2, 9.2) * 10) / 10;
-    state.windDisplay = state.wind;
+    // Wind drifts a little each turn instead of being re-rolled from scratch.
+    state.wind = Math.round(clamp(state.wind + rand(-1.5, 1.5), -9.2, 9.2) * 10) / 10;
     syncWindUI();
   }
 

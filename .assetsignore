@@ -4,3 +4,6 @@ pocket-tanks.zip
 .wrangler
 node_modules
 README.md
+.git
+.gitignore
+.assetsignore
