@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0b0e16">
+<meta name="description" content="Pocket Tanks — a turn-based artillery duel in the dusk sector. Six weapons, destructible terrain, shifting wind.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Pocket Tanks">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0e16'/%3E%3Cpath d='M5 21h22v4H5z' fill='%23ffd36e'/%3E%3Cpath d='M8 17c0-2.2 2.2-3.4 5.2-3.4h9.6c3 0 5.2 1.2 5.2 3.4v4H8z' fill='%234fe0c0'/%3E%3Crect x='13' y='9' width='6.5' height='6.5' rx='2.2' fill='%234fe0c0'/%3E%3Crect x='18.5' y='10' width='10.5' height='2.6' rx='1.3' fill='%23ffd36e'/%3E%3Ccircle cx='12' cy='23' r='2.2' fill='%230b0e16'/%3E%3Ccircle cx='19' cy='23' r='2.2' fill='%230b0e16'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<title>Pocket Tanks — Dusk Duel</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="game" width="1440" height="810" aria-label="Pocket Tanks battlefield"></canvas>
+    <div class="screen-shade" aria-hidden="true"></div>
+
+    <!-- ============ TOP HUD ============ -->
+    <header class="hud" id="hud">
+      <section class="player-card" id="player-card">
+        <div class="pc-avatar">
+          <svg viewBox="0 0 44 28" aria-hidden="true">
+            <path d="M5 20h34v4H5z" fill="currentColor" opacity=".5"/>
+            <path d="M8 16c0-3 3-5 7-5h14c4 0 7 2 7 5v4H8z" fill="currentColor"/>
+            <rect x="18" y="6" width="9" height="8" rx="3" fill="currentColor"/>
+            <rect x="25" y="7" width="15" height="3" rx="1.5" fill="currentColor"/>
+            <circle cx="14" cy="22" r="3" fill="#0b0e16"/><circle cx="22" cy="22" r="3" fill="#0b0e16"/><circle cx="30" cy="22" r="3" fill="#0b0e16"/>
+          </svg>
+        </div>
+        <div class="pc-body">
+          <div class="pc-row">
+            <span class="pc-name" id="pc-name-player">YOU</span>
+            <span class="pc-hp" id="hp-player-text">100</span>
+          </div>
+          <div class="hpbar"><div class="hp-fill" id="hp-player"></div><div class="hp-sheen"></div></div>
+          <div class="pc-sub"><span class="live-dot"></span><span id="player-status">SHELL READY</span></div>
+        </div>
+      </section>
+
+      <div class="center-hud">
+        <div class="wind-pill">
+          <span class="wind-label">WIND</span>
+          <div class="wind-dial">
+            <svg id="wind-arrow" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="wind-read"><b id="wind-value">3.4</b><span>m/s</span></div>
+          <div class="wind-track"><i></i><b id="wind-marker" style="left:67%"></b></div>
+        </div>
+        <div class="turn-chip" id="turn-chip">
+          <span class="turn-dot"></span>
+          <span id="turn-label">YOUR TURN</span>
+          <span class="round-label" id="round-label">R1</span>
+        </div>
+      </div>
+
+      <section class="player-card enemy" id="enemy-card">
+        <div class="pc-avatar">
+          <svg viewBox="0 0 44 28" aria-hidden="true">
+            <path d="M5 20h34v4H5z" fill="currentColor" opacity=".5"/>
+            <path d="M8 16c0-3 3-5 7-5h14c4 0 7 2 7 5v4H8z" fill="currentColor"/>
+            <rect x="18" y="6" width="9" height="8" rx="3" fill="currentColor"/>
+            <rect x="4" y="7" width="15" height="3" rx="1.5" fill="currentColor"/>
+            <circle cx="14" cy="22" r="3" fill="#0b0e16"/><circle cx="22" cy="22" r="3" fill="#0b0e16"/><circle cx="30" cy="22" r="3" fill="#0b0e16"/>
+          </svg>
+        </div>
+        <div class="pc-body">
+          <div class="pc-row">
+            <span class="pc-name" id="pc-name-enemy">CPU</span>
+            <span class="pc-hp" id="hp-enemy-text">100</span>
+          </div>
+          <div class="hpbar"><div class="hp-fill" id="hp-enemy"></div><div class="hp-sheen"></div></div>
+          <div class="pc-sub"><span class="live-dot"></span><span id="enemy-status">STANDBY</span></div>
+        </div>
+      </section>
+    </header>
+
+    <!-- ============ UTILITY ============ -->
+    <div class="utility">
+      <button class="icon-btn is-hidden" id="share-btn" aria-label="Send duel link" title="Send duel link">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 13.8a4 4 0 006 .4l2.4-2.4a4.2 4.2 0 00-6-6l-1.2 1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13.8 10.2a4 4 0 00-6-.4L5.4 12.2a4.2 4.2 0 006 6l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" id="sound-btn" aria-label="Toggle sound" title="Toggle sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path id="sound-wave" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" id="help-btn" aria-label="How to play" title="How to play">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.4 9a2.6 2.6 0 115 1c0 1.5-2.4 1.6-2.4 3.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17" r="1" fill="currentColor"/></svg>
+      </button>
+    </div>
+
+    <!-- ============ BOTTOM CONTROLS ============ -->
+    <div class="control-panel" id="control-panel">
+      <div class="stat-row">
+        <div class="stat">
+          <span class="stat-label">ANGLE</span>
+          <span class="stat-value"><b id="angle-value">45</b><i>°</i></span>
+          <svg class="mini-dial" id="angle-dial" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 14V4M6.5 7.5L10 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="stat">
+          <span class="stat-label">POWER</span>
+          <span class="stat-value"><b id="power-value">65</b><i>%</i></span>
+        </div>
+      </div>
+      <div class="power-bar"><div class="power-fill" id="power-fill"></div><div class="power-ticks"></div></div>
+      <div class="control-hint">DRAG FIELD TO AIM <span>·</span> <kbd>SPACE</kbd> FIRE</div>
+    </div>
+
+    <div class="arsenal" id="arsenal">
+      <div class="arsenal-head">
+        <span class="arsenal-title">ARSENAL</span>
+        <span class="arsenal-desc" id="weapon-desc">Reliable, no frills.</span>
+        <span class="arsenal-keys">1—6</span>
+      </div>
+      <div class="weapon-dock" id="weapon-dock"></div>
+    </div>
+
+    <button class="fire-btn" id="fire-btn" aria-label="Fire">
+      <span class="fire-ring"></span>
+      <span class="fire-core">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l5 8h-3v7h-4v-7H7l5-8z" fill="currentColor"/></svg>
+        <b>FIRE</b>
+      </span>
+      <span class="fire-key">SPACE</span>
+    </button>
+
+    <!-- ============ TRANSIENT UI ============ -->
+    <div class="turn-banner" id="turn-banner"><span></span></div>
+    <div class="toast" id="toast"></div>
+    <div class="damage-vignette" id="damage-vignette"></div>
+
+    <!-- ============ MENU ============ -->
+    <section class="overlay menu-screen" id="screen-menu">
+      <div class="menu-topline">
+        <span class="brand-mark"><i></i>PT—07</span>
+        <span class="topline-note">DUSK SECTOR · LOCAL DUEL</span>
+      </div>
+      <div class="menu-layout">
+        <div class="menu-main">
+          <div class="eyebrow"><span></span> A TURN-BASED ARTILLERY DUEL</div>
+          <h1 class="game-title">
+            <span class="title-pocket">POCKET</span>
+            <span class="title-tanks">TANKS</span>
+          </h1>
+          <p class="tagline">Scorched earth. Six weapons.<br><em>One clean shot.</em></p>
+
+          <div class="difficulty-block">
+            <div class="field-label">CHOOSE YOUR OPPONENT</div>
+            <div class="difficulty-row" role="group" aria-label="Difficulty">
+              <button class="diff-btn" data-difficulty="easy">ROOKIE</button>
+              <button class="diff-btn is-active" data-difficulty="normal">VETERAN</button>
+              <button class="diff-btn" data-difficulty="hard">ELITE</button>
+            </div>
+            <div class="difficulty-blurb" id="difficulty-blurb">A steady gunner. Takes the odd wild shot.</div>
+          </div>
+
+          <button class="start-btn" id="start-btn">
+            <span>TAKE THE FIELD</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+
+          <button class="start-btn is-secondary" id="online-btn">
+            <span>PLAY A FRIEND · LIVE</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.1" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.4 18.6c0-3 2.5-4.9 5.6-4.9s5.6 1.9 5.6 4.9M15.6 18.6c.1-2.4 1.3-3.9 3.4-3.9 1.5 0 2.6.9 3 2.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <p class="link-pitch">One link, one room code. Both phones stay on the page and trade shots live.</p>
+
+          <div class="menu-hints">
+            <span><i class="hint-mouse"></i> DRAG TO AIM</span>
+            <span><i class="hint-key">SPACE</i> TO FIRE</span>
+            <span><i class="hint-key">1—6</i> WEAPONS</span>
+          </div>
+        </div>
+
+        <aside class="menu-aside">
+          <div class="aside-card">
+            <div class="aside-kicker">MATCH BRIEF</div>
+            <div class="aside-row"><span>TERRAIN</span><b>100% DESTRUCTIBLE</b></div>
+            <div class="aside-row"><span>ARSENAL</span><b>SIX WEAPONS</b></div>
+            <div class="aside-row"><span>WIND</span><b>CHANGES EACH TURN</b></div>
+            <div class="aside-row"><span>OPPONENT</span><b id="menu-diff-label">VETERAN CPU</b></div>
+            <p class="aside-quote">“Read the ground.<br>Respect the wind.”</p>
+            <div class="aside-foot"><span>BEST OF ONE</span><span class="aside-line"></span><span>∞ AMMO</span></div>
+          </div>
+        </aside>
+      </div>
+      <div class="menu-bottom">
+        <span>© 2026 POCKET TANKS</span>
+        <span class="menu-bottom-mid">DESKTOP &amp; TOUCH</span>
+        <span>STATE OF THE ART · 1989</span>
+      </div>
+    </section>
+
+    <!-- ============ RESULT ============ -->
+    <section class="overlay result-screen is-hidden" id="screen-result">
+      <div class="result-card">
+        <div class="result-kicker" id="result-kicker">MATCH COMPLETE</div>
+        <h2 class="result-title" id="result-title">VICTORY</h2>
+        <p class="result-sub" id="result-sub">The field is yours. For now.</p>
+        <div class="result-stats">
+          <div class="result-stat"><span>DAMAGE DEALT</span><b id="stat-damage">0</b></div>
+          <div class="result-stat"><span>ACCURACY</span><b id="stat-accuracy">0%</b></div>
+          <div class="result-stat"><span>SHOTS FIRED</span><b id="stat-shots">0</b></div>
+        </div>
+        <div class="result-series" id="result-series">SERIES · YOU 1 — 0 CPU</div>
+        <div class="result-actions">
+          <button class="primary-btn" id="rematch-btn">REMATCH</button>
+          <button class="ghost-btn" id="menu-btn">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LIVE ROOM ============ -->
+    <section class="overlay room-screen is-hidden" id="screen-room">
+      <div class="room-card">
+        <button class="help-close" id="room-close" aria-label="Close">×</button>
+        <div class="result-kicker">LIVE DUEL · NO ACCOUNT</div>
+        <h2 class="room-title" id="room-title">PLAY A FRIEND</h2>
+
+        <div id="room-pick">
+          <p class="room-sub">Open a room, then send the code or the link. Your rival joins from any phone — no install, no login.</p>
+          <button class="primary-btn room-wide" id="room-create">CREATE A ROOM</button>
+          <div class="room-or"><span>OR JOIN ONE</span></div>
+          <div class="room-join">
+            <input id="room-code-input" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ROOM CODE" aria-label="Room code">
+            <button class="ghost-btn" id="room-join">JOIN</button>
+          </div>
+        </div>
+
+        <div id="room-wait" class="is-hidden">
+          <p class="room-sub">Send this to your rival. The field is already live — the moment they open it, you both play.</p>
+          <div class="room-code" id="room-code">······</div>
+          <div class="link-box"><textarea id="room-url" rows="2" readonly spellcheck="false" aria-label="Room link"></textarea></div>
+          <div class="result-actions">
+            <button class="primary-btn" id="room-copy">COPY LINK</button>
+            <button class="ghost-btn" id="room-share">SHARE</button>
+          </div>
+          <p class="room-status" id="room-status"><i></i><span>WAITING FOR RIVAL</span></p>
+        </div>
+
+        <p class="link-note" id="room-note">Keep this tab open. If you lose it, reopen the same link — the board is stored on the server.</p>
+      </div>
+    </section>
+
+    <!-- ============ DUEL LINK ============ -->
+    <section class="overlay link-screen is-hidden" id="screen-link">
+      <div class="link-card">
+        <button class="help-close" id="link-close" aria-label="Close">×</button>
+        <div class="result-kicker" id="link-kicker">ROUND 2 · P2 TO MOVE</div>
+        <h2 class="link-title">SEND IT TO YOUR RIVAL</h2>
+        <p class="link-sub" id="link-sub">Your shot is locked in. Whoever opens this link takes the other tank — same field, same damage, same wind.</p>
+        <div class="link-box">
+          <textarea id="link-url" rows="3" readonly spellcheck="false" aria-label="Duel link"></textarea>
+        </div>
+        <div class="result-actions">
+          <button class="primary-btn" id="link-copy">COPY LINK</button>
+          <button class="ghost-btn" id="link-share">SHARE</button>
+        </div>
+        <p class="link-note">Paste the whole link into WeChat. Every crater is inside it — don't shorten it.</p>
+      </div>
+    </section>
+
+    <!-- ============ HELP ============ -->
+    <section class="overlay help-screen is-hidden" id="screen-help">
+      <div class="help-card">
+        <button class="help-close" id="help-close" aria-label="Close">×</button>
+        <div class="aside-kicker">FIELD MANUAL</div>
+        <h2>HOW TO PLAY</h2>
+        <div class="help-grid">
+          <div class="help-col">
+            <h3>THE TURN</h3>
+            <p>Drag anywhere on the field to set angle and power. Adjust with <kbd>←</kbd> <kbd>→</kbd> and <kbd>↑</kbd> <kbd>↓</kbd>. Press <kbd>SPACE</kbd> or <kbd>FIRE</kbd> to launch.</p>
+            <h3>THE WIND</h3>
+            <p>Wind bends every shot. Check the gauge before you commit. Terrain vanishes for good — use it as cover, or blow it away.</p>
+          </div>
+          <div class="help-col">
+            <h3>THE ARSENAL</h3>
+            <ul class="help-arsenal">
+              <li><b>SHELL</b><span>Unlimited. Honest.</span></li>
+              <li><b>HEAVY</b><span>Big blast, limited rounds.</span></li>
+              <li><b>CLUSTER</b><span>Bursts into five bomblets.</span></li>
+              <li><b>TRIPLE</b><span>Three shots, one arc.</span></li>
+              <li><b>DIGGER</b><span>Bores in, then detonates.</span></li>
+              <li><b>NUKE</b><span>Once per match. Enough said.</span></li>
+            </ul>
+          </div>
+        </div>
+        <div class="help-foot">TIP · Direct hits deal bonus damage. Watch for falling tanks.</div>
+      </div>
+    </section>
+
+    <div class="rotate-hint">
+      <div class="rotate-icon">↻</div>
+      <h2>ROTATE YOUR DEVICE</h2>
+      <p>Pocket Tanks is best played in landscape.</p>
+    </div>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
