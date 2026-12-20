@@ -110,6 +110,18 @@
       </div>
       <div class="power-bar"><div class="power-fill" id="power-fill"></div><div class="power-ticks"></div></div>
       <div class="control-hint">DRAG FIELD TO AIM <span>·</span> <kbd>SPACE</kbd> FIRE</div>
+      <div class="nudge-row" aria-label="Fine aim">
+        <div class="nudge-group">
+          <button class="nudge-btn" data-nudge="angle" data-dir="-1" aria-label="Angle down">−</button>
+          <span>ANGLE</span>
+          <button class="nudge-btn" data-nudge="angle" data-dir="1" aria-label="Angle up">+</button>
+        </div>
+        <div class="nudge-group">
+          <button class="nudge-btn" data-nudge="power" data-dir="-1" aria-label="Power down">−</button>
+          <span>POWER</span>
+          <button class="nudge-btn" data-nudge="power" data-dir="1" aria-label="Power up">+</button>
+        </div>
+      </div>
     </div>
 
     <div class="arsenal" id="arsenal">
@@ -179,11 +191,71 @@
         </div>
 
         <aside class="menu-aside">
-          <div class="aside-card">
+          <div class="aside-card howto-card">
+            <div class="aside-kicker">HOW TO PLAY</div>
+
+            <div class="howto-row">
+              <svg class="howto-art" viewBox="0 0 96 60" aria-hidden="true">
+                <path d="M0 50h96" stroke="rgba(255,255,255,.18)" stroke-width="1.5"/>
+                <path d="M10 49v-5c0-3 3-5 7-5h8c4 0 7 2 7 5v5z" fill="#5ce9c8"/>
+                <rect x="17" y="33" width="9" height="7" rx="2.5" fill="#5ce9c8"/>
+                <path d="M23 36l11-9" stroke="#5ce9c8" stroke-width="3.2" stroke-linecap="round"/>
+                <path d="M36 25L70 12" stroke="#ffcb73" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round"/>
+                <circle cx="76" cy="10" r="6.5" fill="none" stroke="#ffcb73" stroke-width="1.8"/>
+                <circle cx="76" cy="10" r="2.2" fill="#ffcb73"/>
+                <path d="M44 49a22 22 0 00-5-13" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.4"/>
+              </svg>
+              <div class="howto-text">
+                <b>1 · AIM</b>
+                <span>Press and drag on the field. The barrel points at your finger.</span>
+              </div>
+            </div>
+
+            <div class="howto-row">
+              <svg class="howto-art" viewBox="0 0 96 60" aria-hidden="true">
+                <path d="M0 50h96" stroke="rgba(255,255,255,.18)" stroke-width="1.5"/>
+                <path d="M6 49v-4c0-2.5 2.5-4 5.5-4h6c3 0 5.5 1.5 5.5 4v4z" fill="#5ce9c8"/>
+                <path d="M17 40l7-6" stroke="#5ce9c8" stroke-width="2.6" stroke-linecap="round"/>
+                <circle cx="40" cy="24" r="5" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.6"/>
+                <circle cx="82" cy="12" r="6.5" fill="none" stroke="#ffcb73" stroke-width="1.8"/>
+                <circle cx="82" cy="12" r="2.2" fill="#ffcb73"/>
+                <path d="M47 22l26-7" stroke="#ffcb73" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="M68 12.5l6 2.3-4.3 4.6" fill="none" stroke="#ffcb73" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <text x="40" y="42" text-anchor="middle" font-size="8" font-weight="700" fill="rgba(255,255,255,.5)">LOW</text>
+                <text x="80" y="32" text-anchor="middle" font-size="8" font-weight="700" fill="#ffcb73">HIGH</text>
+              </svg>
+              <div class="howto-text">
+                <b>2 · POWER</b>
+                <span>Drag farther from your tank for more power, closer for less.
+                  <em class="only-wide">Or <kbd>↑</kbd> <kbd>↓</kbd> — hold <kbd>SHIFT</kbd> for fine steps. <kbd>←</kbd> <kbd>→</kbd> turn the barrel.</em>
+                  <em class="only-tall">Or tap the <kbd>−</kbd> <kbd>+</kbd> buttons under the field — hold to repeat.</em>
+                </span>
+              </div>
+            </div>
+
+            <div class="howto-row">
+              <svg class="howto-art" viewBox="0 0 96 60" aria-hidden="true">
+                <circle cx="48" cy="30" r="22" fill="rgba(255,203,115,.08)" stroke="#ffcb73" stroke-width="1.8"/>
+                <circle cx="48" cy="30" r="27" fill="none" stroke="rgba(255,203,115,.25)" stroke-width="1"/>
+                <path d="M48 16l7 11h-4.5v8h-5v-8H41z" fill="#ffcb73"/>
+                <text x="48" y="45" text-anchor="middle" font-size="8" font-weight="800" letter-spacing="1.5" fill="#fff6e8">FIRE</text>
+              </svg>
+              <div class="howto-text">
+                <b>3 · FIRE</b>
+                <span>
+                  <em class="only-wide">Hit <kbd>SPACE</kbd> or the FIRE button. <kbd>1</kbd>–<kbd>6</kbd> switch weapons.</em>
+                  <em class="only-tall">Tap FIRE. Tap a weapon card to switch.</em>
+                  Mind the wind — it drifts every turn.
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="aside-card brief-card">
             <div class="aside-kicker">MATCH BRIEF</div>
             <div class="aside-row"><span>TERRAIN</span><b>100% DESTRUCTIBLE</b></div>
             <div class="aside-row"><span>ARSENAL</span><b>SIX WEAPONS</b></div>
-            <div class="aside-row"><span>WIND</span><b>CHANGES EACH TURN</b></div>
+            <div class="aside-row"><span>WIND</span><b>DRIFTS EACH TURN</b></div>
             <div class="aside-row"><span>OPPONENT</span><b id="menu-diff-label">VETERAN CPU</b></div>
             <p class="aside-quote">“Read the ground.<br>Respect the wind.”</p>
             <div class="aside-foot"><span>BEST OF ONE</span><span class="aside-line"></span><span>∞ AMMO</span></div>
@@ -295,11 +367,6 @@
       </div>
     </section>
 
-    <div class="rotate-hint">
-      <div class="rotate-icon">↻</div>
-      <h2>ROTATE YOUR DEVICE</h2>
-      <p>Pocket Tanks is best played in landscape.</p>
-    </div>
   </div>
 </div>
 <script src="game.js"></script>

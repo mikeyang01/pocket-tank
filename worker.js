@@ -92,6 +92,7 @@ export class Room {
         // Transient flags: "fire" tells the rival to play the shot,
         // "join" tells the host somebody opened the link.
         fire: joinOnly ? doc.fire : (body.fire || null),
+        over: joinOnly ? (doc.over || 0) : (body.over ? 1 : 0),
         join: body.join ? 1 : 0
       };
 

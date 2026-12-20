@@ -3,7 +3,8 @@ wrangler.toml
 pocket-tanks.zip
 .wrangler
 node_modules
-README.md
 .git
 .gitignore
 .assetsignore
+README.md
+.DS_Store

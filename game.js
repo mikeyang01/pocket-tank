@@ -130,12 +130,54 @@ dom.canvas.width = W * DPR;
 dom.canvas.height = H * DPR;
 ctx.scale(DPR, DPR);
 
+// Portrait phones get a 560px-wide column layout (field on top, controls
+// below) instead of the 1440x810 landscape stage. See "PORTRAIT LAYOUT" in
+// style.css.
+const PORTRAIT_W = 560;
+const PORTRAIT_MIN_H = 920;
 function fitStage() {
-  const pad = 0;
-  const scale = Math.min((window.innerWidth - pad) / W, (window.innerHeight - pad) / H);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const portrait = vh > vw;
+  document.body.classList.toggle('portrait', portrait);
+  let scale;
+  if (portrait) {
+    scale = Math.min(vw / PORTRAIT_W, vh / PORTRAIT_MIN_H);
+    dom.stage.style.width = `${Math.ceil(vw / scale)}px`;
+    dom.stage.style.height = `${Math.ceil(vh / scale)}px`;
+  } else {
+    scale = Math.min(vw / W, vh / H);
+    dom.stage.style.width = '';
+    dom.stage.style.height = '';
+  }
   dom.stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
 }
 window.addEventListener('resize', fitStage);
+
+// Phone browsers in landscape lose a quarter of the height to the address
+// bar, which shrinks the 16:9 field into a small box. Go fullscreen on the
+// first touch after turning the phone sideways (needs a user gesture).
+let autoFullscreenTried = false;
+function maybeEnterFullscreen() {
+  const landscape = window.innerWidth > window.innerHeight;
+  if (!landscape) { autoFullscreenTried = false; return; }
+  if (autoFullscreenTried) return;
+  if (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches) return;
+  if (window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) return;
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+  autoFullscreenTried = true;
+  try {
+    const p = req.call(el, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(() => {});
+  } catch (_) {}
+}
+window.addEventListener('pointerup', maybeEnterFullscreen, true);
+window.addEventListener('resize', () => {
+  if (window.innerHeight > window.innerWidth) autoFullscreenTried = false;
+});
+document.addEventListener('fullscreenchange', fitStage);
 fitStage();
 
 /* ----------------------------- audio ----------------------------- */
@@ -2853,8 +2895,10 @@ function parseDuelCode(code) {
     for (const part of parts) {
       const bits = part.split(',').map(Number);
       if (bits.length !== 3) return null;
-      if (!bits.every(n => Number.isFinite(n) && n >= 0 && n <= 4096)) return null;
-      if (bits[0] > W || bits[1] > H || bits[2] < 4 || bits[2] > 220) return null;
+      if (!bits.every(n => Number.isFinite(n))) return null;
+      // A digger can detonate a little outside the field; that is still a valid hole.
+      if (bits[0] < -400 || bits[0] > W + 400 || bits[1] < -400 || bits[1] > H + 400) return null;
+      if (bits[2] < 4 || bits[2] > 220) return null;
       craters.push(bits);
     }
   }
@@ -3009,8 +3053,22 @@ function roomLink(id) {
   return location.href.split('#')[0] + '#room=' + id;
 }
 
+// Every room request carries a deadline. A phone that hops networks (or a
+// backgrounded tab) can leave a fetch hanging forever, and a hung poll used
+// to stop the whole duel dead.
 function roomFetch(id, opts) {
-  return fetch('/api/room/' + encodeURIComponent(id), Object.assign({ cache: 'no-store' }, opts || {}));
+  const init = Object.assign({ cache: 'no-store' }, opts || {});
+  let timer = null;
+  if (typeof AbortController === 'function') {
+    const ac = new AbortController();
+    init.signal = ac.signal;
+    timer = setTimeout(() => ac.abort(), 8000);
+  }
+  const done = () => { if (timer) clearTimeout(timer); };
+  return fetch('/api/room/' + encodeURIComponent(id), init).then(
+    res => { done(); return res; },
+    err => { done(); throw err; }
+  );
 }
 
 function localSide() {
@@ -3040,6 +3098,8 @@ async function onlinePoll() {
   const o = state.online;
   if (!o || o.stopped) return;
   o.pollTimer = null;
+  // Only the newest poll may keep the loop going, so loops never pile up.
+  const seq = o.pollSeq = (o.pollSeq || 0) + 1;
 
   let delay = onlinePollDelay();
   try {
@@ -3066,6 +3126,7 @@ async function onlinePoll() {
   if (state.online !== o || o.stopped) return;
   if (o.waitSince && Date.now() - o.waitSince > 15000) onlineRecover();
   if (state.online !== o || o.stopped) return;
+  if (seq !== o.pollSeq || o.pollTimer) return;
   o.pollTimer = setTimeout(onlinePoll, delay);
 }
 
@@ -3079,13 +3140,13 @@ function onlineRecover() {
   syncAllUI();
   showToast('RIVAL\'S SHOT WAS LOST — PLAY ON', 3200);
   o.code = duelCode();
-  onlinePush({ code: o.code, st: state.stats, sr: state.series, by: o.side });
+  onlinePush({ code: o.code, st: state.stats, sr: state.series, by: o.side }, { board: true });
 }
 
 function onlineReceive(data) {
   const o = state.online;
   if (!o) return;
-  o.rev = data.v;
+  o.rev = Math.max(o.rev, data.v);
   o.lastChange = Date.now();
 
   if (data.join) {
@@ -3147,11 +3208,15 @@ function onlineHydrate(parsed) {
 function applyOnlinePayload(data) {
   const o = state.online;
   if (!o) return false;
-  const parsed = parseDuelCode(data.code);
-  if (!parsed) return false;
-
   o.rev = Math.max(o.rev, data.v || 0);
   o.code = data.code;
+
+  // We already watched the killing shot land locally — don't rebuild the
+  // field and don't count the series twice.
+  if (data.over && state.phase === 'over') return true;
+
+  const parsed = parseDuelCode(data.code);
+  if (!parsed) return false;
   if (data.sr) state.series = { player: data.sr.player | 0, enemy: data.sr.enemy | 0 };
 
   onlineHydrate(parsed);
@@ -3174,6 +3239,10 @@ function applyOnlinePayload(data) {
 function beginOnlineTurn(actor) {
   const o = state.online;
   if (!o) return;
+  // A fresh turn means the verdict panel is stale news.
+  dom.result.classList.add('is-hidden');
+  dom.result.classList.remove('is-loss', 'is-draw');
+  document.body.classList.remove('result-open');
   state.drag = null;
   state.resolveScheduled = false;
   o.pending = null;
@@ -3192,12 +3261,26 @@ function beginOnlineTurn(actor) {
   onlineSchedulePoll(onlinePollDelay());
 }
 
-async function onlinePush(payload) {
+// Writes go out one at a time, in order. The "fire" packet and the board
+// that follows it used to race: the board went out with a stale revision,
+// got a 409, and was silently dropped — leaving both players waiting.
+function onlinePush(payload, opts) {
   const o = state.online;
-  if (!o || o.stopped) return false;
-  const body = Object.assign({ prev: o.rev }, payload);
+  if (!o || o.stopped) return Promise.resolve(false);
+  const run = () => onlinePushNow(o, payload, !!(opts && opts.board)).catch(() => false);
+  o.pushChain = (o.pushChain || Promise.resolve()).then(run, run);
+  return o.pushChain;
+}
 
-  for (let attempt = 0; attempt < 4; attempt++) {
+// `board` pushes carry the result of a turn and must not be lost: they are
+// retried until they land or a newer board from the rival replaces them.
+async function onlinePushNow(o, payload, board) {
+  const live = () => state.online === o && !o.stopped && (!board || o.code === payload.code);
+  const tries = board ? 40 : 4;
+
+  for (let attempt = 0; attempt < tries; attempt++) {
+    if (!live()) return false;
+    const body = Object.assign({}, payload, { prev: o.rev });
     let res;
     try {
       res = await roomFetch(o.id, {
@@ -3206,25 +3289,46 @@ async function onlinePush(payload) {
         body: JSON.stringify(body)
       });
     } catch (_) {
-      if (state.online !== o) return false;
-      await sleepMs(500 * (attempt + 1));
+      await sleepMs(Math.min(500 * (attempt + 1), 3000));
       continue;
     }
-    if (state.online !== o) return false;
+    if (!live()) return false;
 
     if (res.status === 409) {
-      // Someone moved first. Drop our copy and take theirs.
-      onlineSchedulePoll(150);
-      return false;
+      if (!board) {
+        // Someone moved first. Drop our copy and take theirs.
+        onlineSchedulePoll(150);
+        return false;
+      }
+      // See what beat us. Our own "fire" packet or a "join" ping is not a
+      // board: step past it and publish again.
+      let doc = null;
+      try {
+        const cur = await roomFetch(o.id);
+        if (cur.ok) doc = await cur.json();
+      } catch (_) {}
+      if (!live()) return false;
+      if (doc && typeof doc.v === 'number' && doc.v > o.rev) {
+        const notABoard = doc.join || (doc.fire && doc.by === o.side);
+        if (notABoard) { o.rev = doc.v; continue; }
+        onlineReceive(doc);
+        return false;
+      }
+      await sleepMs(400);
+      continue;
     }
-    if (!res.ok) return false;
+    if (!res.ok) {
+      if (!board) return false;
+      await sleepMs(Math.min(700 * (attempt + 1), 3000));
+      continue;
+    }
 
     let j = {};
     try { j = await res.json(); } catch (_) {}
-    if (typeof j.v === 'number') o.rev = j.v;
+    if (typeof j.v === 'number') o.rev = Math.max(o.rev, j.v);
     return true;
   }
-  showToast('NETWORK HICCUP — THE MOVE WILL SYNC SHORTLY', 2800);
+  if (live()) showToast('NETWORK HICCUP — THE MOVE WILL SYNC SHORTLY', 2800);
   return false;
 }
 
@@ -3252,6 +3356,16 @@ function beginOnlineArena(setup) {
   if (setup.parsed) onlineHydrate(setup.parsed);
   else { generateWorld(); state.turn = 'player'; }
 
+  // A reload must not wipe the scorecard.
+  const doc = setup.doc;
+  if (doc && doc.st && doc.st.player && doc.st.enemy) {
+    state.stats = {
+      player: { shots: doc.st.player.shots | 0, hits: doc.st.player.hits | 0, damage: Number(doc.st.player.damage) || 0 },
+      enemy: { shots: doc.st.enemy.shots | 0, hits: doc.st.enemy.hits | 0, damage: Number(doc.st.enemy.damage) || 0 }
+    };
+  }
+  if (doc && doc.sr) state.series = { player: doc.sr.player | 0, enemy: doc.sr.enemy | 0 };
+
   dom.menu.classList.add('is-hidden');
   dom.result.classList.add('is-hidden');
   dom.help.classList.add('is-hidden');
@@ -3261,7 +3375,13 @@ function beginOnlineArena(setup) {
 
   setSideLabels();
   syncAllUI();
-  beginOnlineTurn(setup.parsed ? setup.parsed.turn : 'player');
+
+  // Reopening a finished match shows the verdict instead of a dead field.
+  if (setup.parsed && (!state.player.alive || !state.enemy.alive)) {
+    endMatch();
+  } else {
+    beginOnlineTurn(setup.parsed ? setup.parsed.turn : 'player');
+  }
   onlineSchedulePoll(400);
 }
 
@@ -3344,7 +3464,7 @@ async function joinRoom(raw) {
     return;
   }
 
-  beginOnlineArena({ id, side: 'enemy', rev: data.v, code: data.code, parsed });
+  beginOnlineArena({ id, side: 'enemy', rev: data.v, code: data.code, parsed, doc: data });
   try { history.replaceState(null, '', '#room=' + id); } catch (_) {}
   showToast('YOU ARE P2 — IT IS P1\'S MOVE', 2800);
 
@@ -3456,7 +3576,7 @@ async function bootFromRoom(id, asPlayer) {
     return false;
   }
 
-  beginOnlineArena({ id, side: asPlayer ? 'player' : 'enemy', rev: data.v, code: data.code, parsed });
+  beginOnlineArena({ id, side: asPlayer ? 'player' : 'enemy', rev: data.v, code: data.code, parsed, doc: data });
 
   if (asPlayer) {
     showToast('ROOM RESTORED — YOU ARE P1', 2400);
@@ -3823,17 +3943,18 @@ function resolveSalvo() {
     online.pending = null;
     online.myShot = false;
 
+    // A board that landed mid-flight on our own shot means the rival gave up
+    // waiting and played on; theirs is the newer truth.
+    if (pending && (!myShot || pending.by !== online.side) && applyOnlinePayload(pending)) {
+      if (over) endMatch();
+      return;
+    }
     if (myShot) {
       // Only the shooter publishes; the rival is watching, not writing.
       state.phase = over ? state.phase : 'wait';
       syncAllUI();
       online.code = duelCode();
-      onlinePush({ code: online.code, st: state.stats, sr: state.series, by: online.side, over: over ? 1 : 0 });
-      if (over) endMatch();
-      return;
-    }
-    if (pending) {
-      applyOnlinePayload(pending);
+      onlinePush({ code: online.code, st: state.stats, sr: state.series, by: online.side, over: over ? 1 : 0 }, { board: true });
       if (over) endMatch();
       return;
     }
@@ -3989,7 +4110,7 @@ function onlineRematch() {
 
   // Whoever taps first resets the board for both; the other side's write
   // loses the race and simply adopts the new field.
-  onlinePush({ code: o.code, st: state.stats, sr: state.series, by: o.side, restart: 1 });
+  onlinePush({ code: o.code, st: state.stats, sr: state.series, by: o.side, restart: 1 }, { board: true });
 }
 
 function goToMenu() {
@@ -4054,6 +4175,36 @@ dom.canvas.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerup', onPointerUp);
 window.addEventListener('pointercancel', onPointerUp);
 dom.canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// Fine-aim buttons (portrait layout): tap for one step, hold to repeat.
+function nudgeAim(kind, dir) {
+  if (state.mode !== 'battle' || state.phase !== 'aim' || state.turn !== controlledSide()) return;
+  const t = controlledTank();
+  if (!t) return;
+  if (kind === 'angle') {
+    // "+" always raises the barrel towards vertical-and-beyond for either side.
+    const side = t.side === 'enemy' ? -1 : 1;
+    t.aimAngle = clamp(t.aimAngle + dir * side, 3, 177);
+  } else {
+    t.power = clamp(t.power + dir, 10, 100);
+  }
+  syncAimUI();
+}
+document.querySelectorAll('.nudge-btn').forEach(btn => {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; };
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    Sound.init();
+    const kind = btn.dataset.nudge;
+    const dir = Number(btn.dataset.dir);
+    stop();
+    nudgeAim(kind, dir);
+    timer = setTimeout(() => { timer = setInterval(() => nudgeAim(kind, dir), 45); }, 320);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+});
 
 dom.fireBtn.addEventListener('click', () => {
   if (state.mode !== 'battle' || state.phase !== 'aim' || state.turn !== controlledSide()) return;
@@ -4243,6 +4394,16 @@ function tick(now) {
   render();
   requestAnimationFrame(tick);
 }
+
+window.addEventListener('hashchange', () => {
+  // Pasting (or tapping) a room link inside an already-open tab must boot it,
+  // not silently no-op because only the fragment changed.
+  const m = /[#&]room=([A-Za-z0-9]{4,16})/.exec(location.hash || '');
+  if (!m) return;
+  const id = m[1].toUpperCase();
+  if (state.online && state.online.id === id) return;
+  bootFromRoom(id, /[#&]p=1(&|$)/.test(location.hash || ''));
+});
 
 /* ============================================================
    BOOT
