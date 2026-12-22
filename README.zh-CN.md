@@ -6,6 +6,8 @@
 
 **在线试玩：<https://tank.joybit.fun>**
 
+![黄昏战场上两辆坦克隔着山丘对峙，显示瞄准弹道和武器栏](docs/screenshot.jpg)
+
 纯 HTML、CSS、JavaScript 和 Canvas 编写，不用框架，也不需要构建。
 
 ---

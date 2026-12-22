@@ -6,6 +6,8 @@ A turn-based artillery duel that runs in the browser: 6 weapons, destructible te
 
 **Play it now: <https://tank.joybit.fun>**
 
+![Two tanks facing off across a hill at dusk, with the aiming arc and weapon bar](docs/screenshot.jpg)
+
 Plain HTML, CSS, JavaScript and Canvas. No framework and no build step.
 
 ---
