@@ -2446,6 +2446,7 @@ function fireWeapon(actor, opts) {
     // Tell the rival a shell is in the air so they can watch it fly.
     state.online.myShot = true;
     state.online.pending = null;
+    state.online.baseCode = state.online.code;
     onlinePush({
       code: state.online.code,
       by: state.online.side,
@@ -3058,17 +3059,14 @@ function roomLink(id) {
 // to stop the whole duel dead.
 function roomFetch(id, opts) {
   const init = Object.assign({ cache: 'no-store' }, opts || {});
-  let timer = null;
   if (typeof AbortController === 'function') {
     const ac = new AbortController();
     init.signal = ac.signal;
-    timer = setTimeout(() => ac.abort(), 8000);
+    // Left running after the headers arrive so it also covers the body.
+    // Aborting a finished request does nothing.
+    setTimeout(() => ac.abort(), 8000);
   }
-  const done = () => { if (timer) clearTimeout(timer); };
-  return fetch('/api/room/' + encodeURIComponent(id), init).then(
-    res => { done(); return res; },
-    err => { done(); throw err; }
-  );
+  return fetch('/api/room/' + encodeURIComponent(id), init);
 }
 
 function localSide() {
@@ -3152,9 +3150,11 @@ function onlineReceive(data) {
   if (data.join) {
     o.peerSeen = true;
     if (!dom.room.classList.contains('is-hidden')) closeRoomPanel();
-    showToast('RIVAL JOINED — YOU HAVE THE FIRST SHOT', 3000);
+    showToast(state.round > 1 ? 'RIVAL IS BACK' : 'RIVAL JOINED', 3000);
     Sound.select();
-    return;
+    // The room keeps one document, so a rival who fired and then reloaded
+    // hides their new board behind this ping. Only skip boards we know.
+    if (data.fire || data.code === o.code) return;
   }
 
   if (data.fire) {
@@ -3276,7 +3276,7 @@ function onlinePush(payload, opts) {
 // retried until they land or a newer board from the rival replaces them.
 async function onlinePushNow(o, payload, board) {
   const live = () => state.online === o && !o.stopped && (!board || o.code === payload.code);
-  const tries = board ? 40 : 4;
+  const tries = board ? Infinity : 4;
 
   for (let attempt = 0; attempt < tries; attempt++) {
     if (!live()) return false;
@@ -3309,7 +3309,7 @@ async function onlinePushNow(o, payload, board) {
       } catch (_) {}
       if (!live()) return false;
       if (doc && typeof doc.v === 'number' && doc.v > o.rev) {
-        const notABoard = doc.join || (doc.fire && doc.by === o.side);
+        const notABoard = (doc.fire && doc.by === o.side) || (doc.join && doc.code === o.baseCode);
         if (notABoard) { o.rev = doc.v; continue; }
         onlineReceive(doc);
         return false;
@@ -3318,7 +3318,8 @@ async function onlinePushNow(o, payload, board) {
       continue;
     }
     if (!res.ok) {
-      if (!board) return false;
+      // 4xx means the room refused it for good; only server trouble is worth retrying.
+      if (!board || (res.status < 500 && res.status !== 429)) break;
       await sleepMs(Math.min(700 * (attempt + 1), 3000));
       continue;
     }
@@ -3328,7 +3329,7 @@ async function onlinePushNow(o, payload, board) {
     if (typeof j.v === 'number') o.rev = Math.max(o.rev, j.v);
     return true;
   }
-  if (live()) showToast('NETWORK HICCUP — THE MOVE WILL SYNC SHORTLY', 2800);
+  if (live()) showToast('COULD NOT SYNC THE MOVE — RELOAD THE PAGE', 3200);
   return false;
 }
 
