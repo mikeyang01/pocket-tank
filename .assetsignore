@@ -7,4 +7,5 @@ node_modules
 .gitignore
 .assetsignore
 README.md
+README.zh-CN.md
 .DS_Store
